@@ -13,14 +13,24 @@ import { LayoutControls } from './components/LayoutControls';
 import { PreviewControls } from './components/PreviewControls';
 import { ExportControls } from './components/ExportControls';
 import { FootprintControls } from './components/FootprintControls';
-import { SpecBadge, SpecControls } from './components/SpecControls';
+import { SpecBadge, SpecPanel } from './components/SpecPanel';
 
 const PREVIEW_DPI = 600;
+
+const TABS = [
+  { id: 'labels', label: 'Labels' },
+  { id: 'style', label: 'Style' },
+  { id: 'export', label: 'Export' },
+] as const;
+
+type TabId = (typeof TABS)[number]['id'];
 
 export default function App() {
   const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
   const [customFonts, setCustomFonts] = useState<FontEntry[]>([]);
+  const [tab, setTab] = useState<TabId>('labels');
   const previewRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const report = useMemo(() => evaluateJlcpcbDesign(config), [config]);
 
   // Restore any custom fonts stored from a previous session.
@@ -59,38 +69,97 @@ export default function App() {
     container.appendChild(scene.canvas);
   }, [config]);
 
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = index;
+    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    setTab(TABS[next].id);
+    tabRefs.current[next]?.focus();
+  };
+
   return (
     <div className="app">
       <header className="app-header">
         <h1>PCB Silkscreen Knockout Generator</h1>
-        <p>
-          Boxed, knocked-out labels for KiCad silkscreen — checked against JLCPCB’s character
-          rules, with PNG and .kicad_mod export.
-        </p>
+        <p>Boxed silkscreen labels in real millimetres, for KiCad.</p>
       </header>
       <div className="app-body">
         <aside className="sidebar">
-          <LabelList config={config} setConfig={setConfig} />
-          <TextControls
-            config={config}
-            setConfig={setConfig}
-            customFonts={customFonts}
-            onUploadFont={handleUploadFont}
-          />
-          <BoxControls config={config} setConfig={setConfig} />
-          <PlateControls config={config} setConfig={setConfig} />
-          <LayoutControls config={config} setConfig={setConfig} />
-          <SpecControls config={config} setConfig={setConfig} report={report} />
-          <PreviewControls config={config} setConfig={setConfig} />
-          <ExportControls config={config} setConfig={setConfig} report={report} />
-          <FootprintControls config={config} report={report} />
+          <div className="sidebar-tabs">
+            <div className="tabs" role="tablist" aria-label="Design steps">
+              {TABS.map((t, index) => (
+                <button
+                  key={t.id}
+                  ref={(el) => {
+                    tabRefs.current[index] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
+                  className="tab"
+                  onClick={() => setTab(t.id)}
+                  onKeyDown={(e) => onTabKeyDown(e, index)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-labels"
+            aria-labelledby="tab-labels"
+            className="tab-panel"
+            hidden={tab !== 'labels'}
+          >
+            <LabelList config={config} setConfig={setConfig} />
+            <LayoutControls config={config} setConfig={setConfig} />
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-style"
+            aria-labelledby="tab-style"
+            className="tab-panel"
+            hidden={tab !== 'style'}
+          >
+            <TextControls
+              config={config}
+              setConfig={setConfig}
+              customFonts={customFonts}
+              onUploadFont={handleUploadFont}
+            />
+            <BoxControls config={config} setConfig={setConfig} />
+            <PlateControls config={config} setConfig={setConfig} />
+            <PreviewControls config={config} setConfig={setConfig} />
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-export"
+            aria-labelledby="tab-export"
+            className="tab-panel"
+            hidden={tab !== 'export'}
+          >
+            <ExportControls config={config} setConfig={setConfig} report={report} />
+            <FootprintControls config={config} report={report} />
+          </div>
         </aside>
         <main className="preview">
-          <div className="preview-title">
-            <span>Preview</span>
+          <div className="preview-header">
+            <h2 className="preview-title">Preview</h2>
             <SpecBadge report={report} />
           </div>
           <div ref={previewRef} className="preview-canvas-wrap" />
+          <SpecPanel config={config} setConfig={setConfig} report={report} />
         </main>
       </div>
     </div>

@@ -3,9 +3,45 @@ import type { ReactNode } from 'react';
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="section">
-      <h3 className="section-title">{title}</h3>
+      <div className="section-head">
+        <h3 className="section-title">{title}</h3>
+      </div>
       <div className="section-body">{children}</div>
     </section>
+  );
+}
+
+interface SegmentedFieldProps<T extends string> {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { label: string; value: T }[];
+}
+
+export function SegmentedField<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: SegmentedFieldProps<T>) {
+  return (
+    <div className="segmented-field" role="group" aria-label={label}>
+      <span className="segmented-label" aria-hidden="true">
+        {label}
+      </span>
+      <div className="segmented">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
