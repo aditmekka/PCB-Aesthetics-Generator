@@ -1,4 +1,5 @@
 import type { Config, LabelConfig } from '../model/types';
+import { clampSingleIndex } from '../model/exportOptions';
 
 let nextId = 1;
 function makeId(): string {
@@ -21,7 +22,17 @@ export function LabelList({ config, setConfig }: Props) {
   };
 
   const removeLabel = (id: string) => {
-    setConfig((c) => ({ ...c, labels: c.labels.filter((l) => l.id !== id) }));
+    setConfig((c) => {
+      const labels = c.labels.filter((l) => l.id !== id);
+      return {
+        ...c,
+        labels,
+        export: {
+          ...c.export,
+          singleIndex: clampSingleIndex(c.export.singleIndex, labels.length),
+        },
+      };
+    });
   };
 
   const moveLabel = (index: number, dir: -1 | 1) => {
@@ -55,20 +66,24 @@ export function LabelList({ config, setConfig }: Props) {
           </div>
           {labels.map((l, idx) => (
             <div key={l.id} className="label-row">
-              <input
-                type="checkbox"
-                checked={l.enabled}
-                onChange={(e) => updateLabel(l.id, { enabled: e.target.checked })}
-                aria-label={`Show label ${l.text || idx + 1}`}
-                title="Show label"
-              />
-              <input
-                type="checkbox"
-                checked={l.showBox}
-                onChange={(e) => updateLabel(l.id, { showBox: e.target.checked })}
-                aria-label={`Individual box for ${l.text || `label ${idx + 1}`}`}
-                title="Individual box"
-              />
+              <label className="check-hit">
+                <input
+                  type="checkbox"
+                  checked={l.enabled}
+                  onChange={(e) => updateLabel(l.id, { enabled: e.target.checked })}
+                  aria-label={`Show label ${l.text || idx + 1}`}
+                  title="Show label"
+                />
+              </label>
+              <label className="check-hit">
+                <input
+                  type="checkbox"
+                  checked={l.showBox}
+                  onChange={(e) => updateLabel(l.id, { showBox: e.target.checked })}
+                  aria-label={`Individual box for ${l.text || `label ${idx + 1}`}`}
+                  title="Individual box"
+                />
+              </label>
               <input
                 className="label-text"
                 type="text"

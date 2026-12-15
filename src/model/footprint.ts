@@ -1,4 +1,5 @@
 import type { Config } from './types';
+import { clampSingleIndex } from './exportOptions';
 
 /**
  * Browser port of the img2mod approach: turn a 1-bit bitmap into a KiCad
@@ -207,9 +208,10 @@ export function sanitizeName(raw: string): string {
  * the enabled labels (or the single captured label) joined by underscores.
  */
 export function footprintBaseName(config: Config): string {
+  const singleIndex = clampSingleIndex(config.export.singleIndex, config.labels.length);
   const labels =
     config.export.capture === 'single'
-      ? [config.labels[config.export.singleIndex]]
+      ? [config.labels[singleIndex]]
       : config.labels.filter((label) => label.enabled);
   const token = (text: string): string =>
     text

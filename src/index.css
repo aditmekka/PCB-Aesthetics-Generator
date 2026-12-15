@@ -553,9 +553,18 @@ input[type='range'] {
 
 .label-head .head-on,
 .label-head .head-box {
-  width: 24px;
+  width: 20px;
   font-size: 10px;
   text-align: center;
+}
+
+.check-hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 
 .label-head .head-text {
@@ -924,7 +933,20 @@ a {
     height: 44px;
   }
 
-  .label-head .head-actions {
-    width: 148px;
+  .label-head {
+    display: none;
+  }
+
+  .label-row {
+    flex-wrap: wrap;
+  }
+
+  .label-text {
+    flex: 1 1 120px;
+  }
+
+  .check-hit {
+    width: 44px;
+    height: 44px;
   }
 }

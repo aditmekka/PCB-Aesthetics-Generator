@@ -3,7 +3,12 @@ import type { Config } from '../model/types';
 import type { JlcReport } from '../model/jlcpcb';
 import { Disclosure } from './Disclosure';
 import { NumberField, Section, SelectField } from './Fields';
-import { DPI_PRESETS, dpiPresetFor } from '../model/exportOptions';
+import {
+  DPI_PRESETS,
+  clampDpi,
+  clampSingleIndex,
+  dpiPresetFor,
+} from '../model/exportOptions';
 import { measureContent } from '../render/renderer';
 import { exportPng } from '../render/exportPng';
 
@@ -21,10 +26,7 @@ export function ExportControls({ config, setConfig, report }: Props) {
   const content = measureContent(config, e.dpi);
   const [customDpi, setCustomDpi] = useState(false);
   const preset = customDpi ? 'custom' : dpiPresetFor(e.dpi);
-  const singleIndex =
-    config.labels.length > 0
-      ? Math.min(Math.max(e.singleIndex, 0), config.labels.length - 1)
-      : 0;
+  const singleIndex = clampSingleIndex(e.singleIndex, config.labels.length);
 
   const handleExport = () => {
     if (config.spec.guardExport && e.style === 'knockout' && report.status === 'fail') {
@@ -67,7 +69,7 @@ export function ExportControls({ config, setConfig, report }: Props) {
           min={72}
           max={20000}
           value={e.dpi}
-          onChange={(v) => set({ dpi: v })}
+          onChange={(v) => set({ dpi: clampDpi(v) })}
         />
       )}
       <SelectField

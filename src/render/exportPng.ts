@@ -1,4 +1,5 @@
 import type { Config } from '../model/types';
+import { clampSingleIndex } from '../model/exportOptions';
 import { createScene } from './renderer';
 
 /** Turn arbitrary text into a filename-safe token (spaces/symbols → underscores). */
@@ -30,7 +31,7 @@ export function exportPng(config: Config): void {
   const cfg: Config = { ...config, labels: config.labels.map((l) => ({ ...l })) };
 
   if (config.export.capture === 'single') {
-    const idx = config.export.singleIndex;
+    const idx = clampSingleIndex(config.export.singleIndex, config.labels.length);
     cfg.labels = config.labels.map((l, i) => ({ ...l, enabled: i === idx }));
   }
 

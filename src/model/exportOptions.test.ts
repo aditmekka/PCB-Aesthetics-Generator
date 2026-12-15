@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from './defaults';
 import { evaluateJlcpcb } from './jlcpcb';
 import type { JlcReport, SpecFinding } from './jlcpcb';
-import { DPI_PRESETS, dpiPresetFor, issueFindings } from './exportOptions';
+import {
+  DPI_PRESETS,
+  clampDpi,
+  clampSingleIndex,
+  dpiPresetFor,
+  issueFindings,
+} from './exportOptions';
 
 function makeReport(findings: SpecFinding[]): JlcReport {
   return {
@@ -58,6 +64,36 @@ describe('issueFindings', () => {
       2400
     );
     expect(issueFindings(report)).toEqual([]);
+  });
+});
+
+describe('clampSingleIndex', () => {
+  it('clamps an index past the last label', () => {
+    expect(clampSingleIndex(5, 3)).toBe(2);
+  });
+
+  it('clamps negative and non-finite indexes to 0', () => {
+    expect(clampSingleIndex(-2, 3)).toBe(0);
+    expect(clampSingleIndex(Number.NaN, 3)).toBe(0);
+  });
+
+  it('returns 0 when there are no labels', () => {
+    expect(clampSingleIndex(4, 0)).toBe(0);
+  });
+});
+
+describe('clampDpi', () => {
+  it('keeps values in range', () => {
+    expect(clampDpi(2400)).toBe(2400);
+  });
+
+  it('clamps below the minimum and above the maximum', () => {
+    expect(clampDpi(0)).toBe(72);
+    expect(clampDpi(50000)).toBe(20000);
+  });
+
+  it('treats non-finite input as the minimum', () => {
+    expect(clampDpi(Number.NaN)).toBe(72);
   });
 });
 

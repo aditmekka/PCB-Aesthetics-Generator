@@ -1,6 +1,7 @@
 import type { Config } from '../model/types';
 import type { FootprintLayer, FootprintResult } from '../model/footprint';
 import { FootprintError, binaryMaskToFootprint, footprintBaseName } from '../model/footprint';
+import { clampSingleIndex } from '../model/exportOptions';
 import { createScene, measureContent } from './renderer';
 
 /**
@@ -39,7 +40,7 @@ export function buildFootprint(config: Config, settings: FootprintSettings): Foo
     labels: config.labels.map((label) => ({ ...label })),
   };
   if (config.export.capture === 'single') {
-    const index = config.export.singleIndex;
+    const index = clampSingleIndex(config.export.singleIndex, config.labels.length);
     cfg.labels = config.labels.map((label, i) => ({ ...label, enabled: i === index }));
   }
   if (!cfg.labels.some((label) => label.enabled)) {
