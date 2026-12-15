@@ -4,9 +4,11 @@ import type { JlcReport } from '../model/jlcpcb';
 import type { FootprintLayer, FootprintResult } from '../model/footprint';
 import { FootprintError } from '../model/footprint';
 import { buildFootprint, downloadFootprint } from '../render/footprint';
+import type { FootprintOrigin } from '../render/footprint';
+import { clampSingleIndex } from '../model/exportOptions';
 import { copyTextToClipboard } from '../render/clipboard';
 import { Disclosure } from './Disclosure';
-import { CheckboxField, NumberField, Section, SelectField } from './Fields';
+import { NumberField, Section, SelectField } from './Fields';
 
 interface Props {
   config: Config;
@@ -18,23 +20,42 @@ type Status = { tone: 'ok' | 'error'; text: string };
 export function FootprintControls({ config, report }: Props) {
   const [pixelSize, setPixelSize] = useState(0.025);
   const [layer, setLayer] = useState<FootprintLayer>('F.SilkS');
-  const [center, setCenter] = useState(true);
+  const [origin, setOrigin] = useState<FootprintOrigin>('center');
+  const [originLabelId, setOriginLabelId] = useState('');
   const [status, setStatus] = useState<Status | null>(null);
   const cache = useRef<{ key: string; result: FootprintResult } | null>(null);
+
+  const capturedLabel =
+    config.export.capture === 'single'
+      ? config.labels[clampSingleIndex(config.export.singleIndex, config.labels.length)]
+      : undefined;
+  const originLabels = capturedLabel
+    ? [capturedLabel]
+    : config.labels.filter((label) => label.enabled);
+  const effectiveOriginLabelId = originLabels.some((label) => label.id === originLabelId)
+    ? originLabelId
+    : (originLabels[0]?.id ?? '');
 
   // Any change invalidates the cached footprint (and its stats).
   useEffect(() => {
     setStatus(null);
     cache.current = null;
-  }, [config, pixelSize, layer, center]);
+  }, [config, pixelSize, layer, origin, effectiveOriginLabelId]);
 
   const getResult = (): FootprintResult => {
-    const key = JSON.stringify([config, pixelSize, layer, center]);
+    const key = JSON.stringify([
+      config,
+      pixelSize,
+      layer,
+      origin,
+      effectiveOriginLabelId,
+    ]);
     if (cache.current?.key === key) return cache.current.result;
     const result = buildFootprint(config, {
       pixelSizeMm: pixelSize,
       layer,
-      center,
+      origin,
+      originLabelId: effectiveOriginLabelId,
     });
     cache.current = { key, result };
     return result;
@@ -110,11 +131,30 @@ export function FootprintControls({ config, report }: Props) {
         value={pixelSize}
         onChange={setPixelSize}
       />
-      <CheckboxField
-        label="Center at footprint origin"
-        value={center}
-        onChange={setCenter}
+      <SelectField
+        label="Origin"
+        value={origin}
+        onChange={(v) => setOrigin(v as FootprintOrigin)}
+        options={[
+          { label: 'Artwork centre', value: 'center' },
+          { label: 'Chosen label centre', value: 'label' },
+          { label: 'Artwork corner (0,0)', value: 'corner' },
+        ]}
       />
+      {origin === 'label' &&
+        (originLabels.length > 0 ? (
+          <SelectField
+            label="Origin label"
+            value={effectiveOriginLabelId}
+            onChange={setOriginLabelId}
+            options={originLabels.map((label, index) => ({
+              label: label.text || `(blank label ${index + 1})`,
+              value: label.id,
+            }))}
+          />
+        ) : (
+          <p className="hint">Enable a label in the Labels tab to pick one.</p>
+        ))}
       <div className="export-actions">
         <button type="button" className="btn btn-primary" onClick={handleDownload}>
           Download .kicad_mod

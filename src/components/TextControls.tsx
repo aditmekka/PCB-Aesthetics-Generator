@@ -82,23 +82,7 @@ export function TextControls({ config, setConfig, customFonts, onUploadFont }: P
         onChange={(v) => set({ thickness: v })}
       />
 
-      <Disclosure summary="Advanced text">
-        <NumberField
-          label="Width"
-          suffix="mm"
-          step={0.1}
-          min={0.1}
-          value={t.width}
-          onChange={(v) => set({ width: v })}
-        />
-        <NumberField
-          label="Letter spacing"
-          suffix="mm"
-          step={0.01}
-          min={0}
-          value={t.letterSpacing}
-          onChange={(v) => set({ letterSpacing: v })}
-        />
+      <div className="field-grid">
         <SelectField
           label="H. align"
           value={t.hAlign}
@@ -118,6 +102,45 @@ export function TextControls({ config, setConfig, customFonts, onUploadFont }: P
             { label: 'Middle', value: 'middle' },
             { label: 'Bottom', value: 'bottom' },
           ]}
+        />
+      </div>
+      <div className="field-grid">
+        <NumberField
+          label="Offset X"
+          suffix="mm"
+          step={0.1}
+          value={t.offsetX}
+          onChange={(v) => set({ offsetX: v })}
+        />
+        <NumberField
+          label="Offset Y"
+          suffix="mm"
+          step={0.1}
+          value={t.offsetY}
+          onChange={(v) => set({ offsetY: v })}
+        />
+      </div>
+      <p className="hint">
+        Alignment positions text inside its box. Offsets nudge it after alignment; positive X
+        moves right, positive Y moves down.
+      </p>
+
+      <Disclosure summary="Advanced text">
+        <NumberField
+          label="Width"
+          suffix="mm"
+          step={0.1}
+          min={0.1}
+          value={t.width}
+          onChange={(v) => set({ width: v })}
+        />
+        <NumberField
+          label="Letter spacing"
+          suffix="mm"
+          step={0.01}
+          min={0}
+          value={t.letterSpacing}
+          onChange={(v) => set({ letterSpacing: v })}
         />
         <p className="hint">
           Height is the real cap height. Stroke is a minimum; heavier fonts render wider. Width

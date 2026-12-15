@@ -17,6 +17,10 @@ export interface TextStyle {
   thickness: number;
   /** Extra space between characters in mm (helps meet the 0.15 mm gap rule). */
   letterSpacing: number;
+  /** Horizontal text offset in mm after alignment; positive moves right. */
+  offsetX: number;
+  /** Vertical text offset in mm after alignment; positive moves down. */
+  offsetY: number;
   /** CSS font family. */
   font: string;
   /** CSS font weight. */

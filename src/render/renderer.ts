@@ -4,6 +4,7 @@ import {
   fitScaleForBox,
   fontSizeFromHeight,
   horizontalScale,
+  inkOffsetInBox,
   mmToPx,
   pxPerMmFromDpi,
   uniformBoxWidth,
@@ -11,6 +12,8 @@ import {
 import { getCapHeightRatio, measureTextRendering } from './textMetrics';
 
 export interface LabelRender {
+  /** Source label id. */
+  id: string;
   text: string;
   /** Box center X in mm (anchor + alignment offset). */
   centerX: number;
@@ -26,6 +29,9 @@ export interface LabelRender {
   inkW: number;
   /** Actual glyph ink height in px, including any stroke boost. */
   inkH: number;
+  /** Ink centre offset from the box centre in px, in the label frame. */
+  inkOffsetX: number;
+  inkOffsetY: number;
   /** Corner radius in px. */
   cornerR: number;
   /** Full CSS font string. */
@@ -315,12 +321,20 @@ function emptyLabelMetrics(t: TextStyle): LabelMetrics {
   };
 }
 
+interface LabelEntry {
+  id: string;
+  text: string;
+  metrics: LabelMetrics;
+  anchorX: number;
+  anchorY: number;
+  hasOwnBox: boolean;
+}
+
 export function computeLabels(
   ctx: CanvasRenderingContext2D,
   config: Config,
   pxPerMm: number
 ): LabelRender[] {
-  const labels: LabelRender[] = [];
   const { box, layout } = config;
   const padX = mmToPx(box.padX, pxPerMm);
   const padY = mmToPx(box.padY, pxPerMm);
@@ -340,6 +354,7 @@ export function computeLabels(
   const availW = Math.max(0, exactBoxW - 2 * fitPadX);
   const availH = Math.max(0, exactBoxH - 2 * fitPadY);
 
+  const entries: LabelEntry[] = [];
   let i = 0;
   for (const label of config.labels) {
     if (!label.enabled) continue;
@@ -367,56 +382,99 @@ export function computeLabels(
       }
     }
 
-    const { x0, x1, y0, y1, inkCX, inkCY, inkW, inkH, style } = metrics;
-
-    // Anchor at the pitch position; the box is centred on the ink. Alignment
-    // offsets the whole box+text unit so the ink's aligned edge sits on the
-    // anchor line (graphics-based, using the real glyph extents).
-    const anchorX = layout.originX + (layout.arrangement === 'row' ? i * layout.pitch : 0);
-    const anchorY = layout.originY + (layout.arrangement === 'column' ? i * layout.pitch : 0);
-
-    let boxCX: number;
-    if (style.hAlign === 'left') boxCX = -x0 + inkCX;
-    else if (style.hAlign === 'right') boxCX = -x1 + inkCX;
-    else boxCX = 0;
-
-    let boxCY: number;
-    if (style.vAlign === 'top') boxCY = -y0 + inkCY;
-    else if (style.vAlign === 'bottom') boxCY = -y1 + inkCY;
-    else boxCY = 0;
-
-    labels.push({
+    entries.push({
+      id: label.id,
       text: label.text,
-      centerX: anchorX + boxCX / pxPerMm,
-      centerY: anchorY + boxCY / pxPerMm,
+      metrics,
+      anchorX: layout.originX + (layout.arrangement === 'row' ? i * layout.pitch : 0),
+      anchorY: layout.originY + (layout.arrangement === 'column' ? i * layout.pitch : 0),
+      hasOwnBox: label.showBox !== false && !config.plate.disableBoxes,
+    });
+    i++;
+  }
+
+  const boxWidths = entries.map((entry) =>
+    box.exactSize ? exactBoxW : entry.metrics.inkW + 2 * padX
+  );
+  if (!box.exactSize && box.uniformWidth) {
+    const shared = uniformBoxWidth(boxWidths);
+    if (shared !== null) boxWidths.fill(shared);
+  }
+
+  return entries.map((entry, index) => {
+    const { metrics, hasOwnBox } = entry;
+    const { x0, x1, y0, y1, inkCX, inkCY, inkW, inkH, style } = metrics;
+    const boxW = boxWidths[index];
+    const boxH = box.exactSize ? exactBoxH : inkH + 2 * padY;
+    const offsetXPx = mmToPx(style.offsetX, pxPerMm);
+    const offsetYPx = mmToPx(style.offsetY, pxPerMm);
+
+    let centerX = entry.anchorX;
+    let centerY = entry.anchorY;
+    let inkOffsetX: number;
+    let inkOffsetY: number;
+
+    if (hasOwnBox) {
+      // Alignment positions the text inside its own box, then the numeric offset nudges it.
+      const inkOffset = inkOffsetInBox({
+        boxW,
+        boxH,
+        inkW,
+        inkH,
+        padX: fitPadX,
+        padY: fitPadY,
+        hAlign: style.hAlign,
+        vAlign: style.vAlign,
+        offsetX: offsetXPx,
+        offsetY: offsetYPx,
+      });
+      inkOffsetX = inkOffset.x;
+      inkOffsetY = inkOffset.y;
+    } else {
+      // No visible box: align the ink edge to the pitch anchor as before, then offset.
+      let boxCX: number;
+      if (style.hAlign === 'left') boxCX = -x0 + inkCX;
+      else if (style.hAlign === 'right') boxCX = -x1 + inkCX;
+      else boxCX = 0;
+
+      let boxCY: number;
+      if (style.vAlign === 'top') boxCY = -y0 + inkCY;
+      else if (style.vAlign === 'bottom') boxCY = -y1 + inkCY;
+      else boxCY = 0;
+
+      centerX = entry.anchorX + boxCX / pxPerMm;
+      centerY = entry.anchorY + boxCY / pxPerMm;
+      inkOffsetX = offsetXPx;
+      inkOffsetY = offsetYPx;
+    }
+
+    return {
+      id: entry.id,
+      text: entry.text,
+      centerX,
+      centerY,
       rotation,
-      boxW: box.exactSize ? exactBoxW : inkW + 2 * padX,
-      boxH: box.exactSize ? exactBoxH : inkH + 2 * padY,
+      boxW,
+      boxH,
       inkW,
       inkH,
+      inkOffsetX,
+      inkOffsetY,
       cornerR,
       font: metrics.font,
       hscale: metrics.hscale,
-      textOffsetX: -inkCX,
-      textOffsetY: -inkCY,
+      textOffsetX: inkOffsetX - inkCX,
+      textOffsetY: inkOffsetY - inkCY,
       heightMm: style.height,
       targetStrokeMm: style.thickness,
       letterSpacingPx: metrics.letterSpacingPx,
       strokePx: metrics.strokePx,
       strokeMm: metrics.strokeMm,
       letterGapMm: metrics.letterGapMm,
-      showBox: label.showBox !== false,
+      showBox: entry.hasOwnBox,
       drawText: metrics.drawText,
-    });
-    i++;
-  }
-  if (!box.exactSize && box.uniformWidth) {
-    const width = uniformBoxWidth(labels.map((label) => label.boxW));
-    if (width !== null) {
-      for (const label of labels) label.boxW = width;
-    }
-  }
-  return labels;
+    };
+  });
 }
 
 interface Bounds {
@@ -426,17 +484,30 @@ interface Bounds {
   maxY: number;
 }
 
+function inkBoundsForLabel(l: LabelRender, pxPerMm: number): Bounds {
+  const cos = Math.cos(l.rotation);
+  const sin = Math.sin(l.rotation);
+  const cx = l.centerX * pxPerMm + l.inkOffsetX * cos - l.inkOffsetY * sin;
+  const cy = l.centerY * pxPerMm + l.inkOffsetX * sin + l.inkOffsetY * cos;
+  return rotatedBounds(cx, cy, l.inkW, l.inkH, l.rotation);
+}
+
 function computeBounds(labels: LabelRender[], pxPerMm: number): Bounds {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const l of labels) {
-    const b = rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.boxW, l.boxH, l.rotation);
-    if (b.minX < minX) minX = b.minX;
-    if (b.minY < minY) minY = b.minY;
-    if (b.maxX > maxX) maxX = b.maxX;
-    if (b.maxY > maxY) maxY = b.maxY;
+    const shapes = [
+      rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.boxW, l.boxH, l.rotation),
+      inkBoundsForLabel(l, pxPerMm),
+    ];
+    for (const b of shapes) {
+      if (b.minX < minX) minX = b.minX;
+      if (b.minY < minY) minY = b.minY;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.maxY > maxY) maxY = b.maxY;
+    }
   }
   if (labels.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   return { minX, minY, maxX, maxY };
@@ -509,15 +580,9 @@ function computeLayout(config: Config, labels: LabelRender[], pxPerMm: number): 
     let clipClearance = Infinity;
     for (const l of labels) {
       const hasBox = l.showBox && !forceNoBox;
-      const drawnW = hasBox ? l.boxW : l.inkW;
-      const drawnH = hasBox ? l.boxH : l.inkH;
-      const drawn = rotatedBounds(
-        l.centerX * pxPerMm,
-        l.centerY * pxPerMm,
-        drawnW,
-        drawnH,
-        l.rotation
-      );
+      const drawn = hasBox
+        ? rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.boxW, l.boxH, l.rotation)
+        : inkBoundsForLabel(l, pxPerMm);
       clipClearance = Math.min(
         clipClearance,
         drawn.minX - plateBounds.minX,
@@ -526,15 +591,7 @@ function computeLayout(config: Config, labels: LabelRender[], pxPerMm: number): 
         plateBounds.maxY - drawn.maxY
       );
 
-      const inkW = l.inkW;
-      const inkH = l.inkH;
-      const ink = rotatedBounds(
-        l.centerX * pxPerMm,
-        l.centerY * pxPerMm,
-        inkW,
-        inkH,
-        l.rotation
-      );
+      const ink = inkBoundsForLabel(l, pxPerMm);
       inkClearance = Math.min(
         inkClearance,
         ink.minX - plateBounds.minX,
@@ -825,9 +882,7 @@ export function measureSpecGeometry(config: Config, dpi: number): SpecGeometry {
       ? Math.max(0, layout.plateInkClearanceMm - outlineMm)
       : layout.plateInkClearanceMm;
 
-  const inkBounds = labels.map((l) =>
-    rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.inkW, l.inkH, l.rotation)
-  );
+  const inkBounds = labels.map((l) => inkBoundsForLabel(l, pxPerMm));
   const boxBounds = labels.map((l) =>
     rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.boxW, l.boxH, l.rotation)
   );
@@ -837,8 +892,12 @@ export function measureSpecGeometry(config: Config, dpi: number): SpecGeometry {
     const inkH = l.inkH;
     const ownBox = drawsBox(l);
     const solid = outlineMode || (!hasPlate && !ownBox);
-    // Distance from glyph ink to the nearest box edge, then to the ink of an outline stroke.
-    const boxEdgeMm = Math.min((l.boxW - l.inkW) / 2, (l.boxH - l.inkH) / 2) / pxPerMm;
+    // Actual distance from glyph ink to the nearest box edge, then to an outline's ink.
+    const leftWall = l.inkOffsetX - l.inkW / 2 + l.boxW / 2;
+    const rightWall = l.boxW / 2 - (l.inkOffsetX + l.inkW / 2);
+    const topWall = l.inkOffsetY - l.inkH / 2 + l.boxH / 2;
+    const bottomWall = l.boxH / 2 - (l.inkOffsetY + l.inkH / 2);
+    const boxEdgeMm = Math.min(leftWall, rightWall, topWall, bottomWall) / pxPerMm;
     // The plate clearance is measured from the glyph ink, so it already
     // includes the box padding. Do not add the padding again.
     const wallMm = hasPlate

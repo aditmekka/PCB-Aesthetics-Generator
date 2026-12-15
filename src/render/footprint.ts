@@ -15,10 +15,14 @@ import { createScene, measureContent } from './renderer';
 const MAX_RASTER_PIXELS = 4_000_000;
 const MAX_POLYGONS = 100_000;
 
+/** 'center' = whole artwork centre, 'corner' = artwork lower-right start, 'label' = chosen label centre. */
+export type FootprintOrigin = 'center' | 'corner' | 'label';
+
 export interface FootprintSettings {
   pixelSizeMm: number;
   layer: FootprintLayer;
-  center: boolean;
+  origin: FootprintOrigin;
+  originLabelId?: string;
 }
 
 export function buildFootprint(config: Config, settings: FootprintSettings): FootprintResult {
@@ -57,6 +61,16 @@ export function buildFootprint(config: Config, settings: FootprintSettings): Foo
   }
 
   const scene = createScene(cfg, dpi, 'knockout');
+  const originLabel =
+    settings.origin === 'label'
+      ? scene.labels.find((label) => label.id === settings.originLabelId)
+      : undefined;
+  const originPx = originLabel
+    ? {
+        x: scene.offsetX + originLabel.centerX * scene.pxPerMm,
+        y: scene.offsetY + originLabel.centerY * scene.pxPerMm,
+      }
+    : undefined;
   const pixels = scene.ctx.getImageData(0, 0, scene.widthPx, scene.heightPx).data;
   const mask = new Uint8Array(scene.widthPx * scene.heightPx);
   for (let i = 0; i < mask.length; i++) {
@@ -66,7 +80,8 @@ export function buildFootprint(config: Config, settings: FootprintSettings): Foo
   return binaryMaskToFootprint(mask, scene.widthPx, scene.heightPx, {
     pixelSizeMm,
     layer: settings.layer,
-    center: settings.center,
+    center: settings.origin === 'center' || (settings.origin === 'label' && !originPx),
+    originPx,
     name: footprintBaseName(config),
     maxPolygons: MAX_POLYGONS,
   });

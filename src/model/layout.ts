@@ -1,4 +1,4 @@
-import type { Arrangement } from './types';
+import type { Arrangement, HAlign, VAlign } from './types';
 
 export interface Rect {
   x: number;
@@ -66,6 +66,33 @@ export function fitScaleForBox(
   const byHeight = inkH > 0 ? availH / inkH : Infinity;
   const scale = Math.min(1, byWidth, byHeight);
   return Number.isFinite(scale) && scale > 0 ? scale : 0;
+}
+
+/** Ink centre offset (px) from the box centre after alignment, padding, and numeric offset. */
+export function inkOffsetInBox(args: {
+  boxW: number;
+  boxH: number;
+  inkW: number;
+  inkH: number;
+  padX: number;
+  padY: number;
+  hAlign: HAlign;
+  vAlign: VAlign;
+  offsetX: number;
+  offsetY: number;
+}): { x: number; y: number } {
+  const { boxW, boxH, inkW, inkH, padX, padY, hAlign, vAlign, offsetX, offsetY } = args;
+  let x: number;
+  if (hAlign === 'left') x = -boxW / 2 + padX + offsetX + inkW / 2;
+  else if (hAlign === 'right') x = boxW / 2 - padX + offsetX - inkW / 2;
+  else x = offsetX;
+
+  let y: number;
+  if (vAlign === 'top') y = -boxH / 2 + padY + offsetY + inkH / 2;
+  else if (vAlign === 'bottom') y = boxH / 2 - padY + offsetY - inkH / 2;
+  else y = offsetY;
+
+  return { x, y };
 }
 
 /** Width shared by every box when uniform sizing is enabled, or null with no labels. */

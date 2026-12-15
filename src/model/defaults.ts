@@ -6,6 +6,8 @@ export const DEFAULT_CONFIG: Config = {
     width: 1.2,
     thickness: 0.2,
     letterSpacing: 0.15,
+    offsetX: 0,
+    offsetY: 0,
     font: 'monospace',
     weight: 700,
     hAlign: 'center',

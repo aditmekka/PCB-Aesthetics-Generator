@@ -3,6 +3,7 @@ import {
   computeLabelDims,
   fitScaleForBox,
   fontSizeFromHeight,
+  inkOffsetInBox,
   mmToPx,
   pxPerMmFromDpi,
   pxToMm,
@@ -77,5 +78,41 @@ describe('fitScaleForBox', () => {
 
   it('returns 1 for empty ink', () => {
     expect(fitScaleForBox(0, 0, 0, 0)).toBe(1);
+  });
+});
+
+describe('inkOffsetInBox', () => {
+  const base = {
+    boxW: 100,
+    boxH: 50,
+    inkW: 20,
+    inkH: 10,
+    padX: 10,
+    padY: 5,
+    offsetX: 0,
+    offsetY: 0,
+  };
+
+  it('centres ink with centre alignment', () => {
+    expect(inkOffsetInBox({ ...base, hAlign: 'center', vAlign: 'middle' })).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+
+  it('places ink at the left and right padding', () => {
+    expect(inkOffsetInBox({ ...base, hAlign: 'left', vAlign: 'middle' }).x).toBe(-30);
+    expect(inkOffsetInBox({ ...base, hAlign: 'right', vAlign: 'middle' }).x).toBe(30);
+  });
+
+  it('places ink at the top and bottom padding', () => {
+    expect(inkOffsetInBox({ ...base, hAlign: 'center', vAlign: 'top' }).y).toBe(-15);
+    expect(inkOffsetInBox({ ...base, hAlign: 'center', vAlign: 'bottom' }).y).toBe(15);
+  });
+
+  it('adds the numeric offset after alignment', () => {
+    expect(
+      inkOffsetInBox({ ...base, hAlign: 'left', vAlign: 'top', offsetX: 5, offsetY: 3 })
+    ).toEqual({ x: -25, y: -12 });
   });
 });

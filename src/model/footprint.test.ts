@@ -69,6 +69,18 @@ describe('binaryMaskToFootprint', () => {
     expect(result.inkPixels).toBe(2);
   });
 
+  it('places an arbitrary pixel coordinate at the footprint origin', () => {
+    const mask = makeMask(4, 2, [[0, 0, 4, 2]]);
+    const result = binaryMaskToFootprint(mask, 4, 2, {
+      ...baseOptions,
+      pixelSizeMm: 0.5,
+      center: false,
+      originPx: { x: 1, y: 0.5 },
+    });
+    expect(result.text).toContain('(xy -0.5 -0.25)');
+    expect(result.text).toContain('(xy 1.5 0.75)');
+  });
+
   it('centers coordinates on the footprint origin', () => {
     const mask = makeMask(4, 2, [[0, 0, 4, 2]]);
     const result = binaryMaskToFootprint(mask, 4, 2, {

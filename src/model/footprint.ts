@@ -21,6 +21,8 @@ export interface FootprintOptions {
   layer: FootprintLayer;
   /** Put the graphic's centre at the footprint origin. */
   center: boolean;
+  /** Optional pixel coordinate that becomes the footprint origin; overrides center. */
+  originPx?: { x: number; y: number };
   /** Footprint name (sanitised further below). */
   name: string;
   /** Safety limit; throws `FootprintError` above it. */
@@ -124,8 +126,10 @@ export function binaryMaskToFootprint(
   const pixelSize = options.pixelSizeMm;
   const widthMm = width * pixelSize;
   const heightMm = height * pixelSize;
-  const offsetX = options.center ? widthMm / 2 : 0;
-  const offsetY = options.center ? heightMm / 2 : 0;
+  const originXPx = options.originPx ? options.originPx.x : options.center ? width / 2 : 0;
+  const originYPx = options.originPx ? options.originPx.y : options.center ? height / 2 : 0;
+  const offsetX = originXPx * pixelSize;
+  const offsetY = originYPx * pixelSize;
   const layerSuffix = `_${options.layer.replace('.', '_')}`;
   const name = `${sanitizeName(options.name).slice(0, 120 - layerSuffix.length)}${layerSuffix}`;
   const isBack = options.layer === 'B.SilkS';
