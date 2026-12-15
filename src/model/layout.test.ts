@@ -5,6 +5,7 @@ import {
   mmToPx,
   pxPerMmFromDpi,
   pxToMm,
+  uniformBoxWidth,
 } from './layout';
 
 const DPI = 600;
@@ -42,5 +43,15 @@ describe('layout math', () => {
 
   it('maps 2.54mm to exactly 60px at 600 DPI', () => {
     expect(pxPerMm).toBeCloseTo(600 / 25.4, 5);
+  });
+});
+
+describe('uniformBoxWidth', () => {
+  it('returns the widest box width', () => {
+    expect(uniformBoxWidth([40, 72, 55])).toBe(72);
+  });
+
+  it('returns null when there are no labels', () => {
+    expect(uniformBoxWidth([])).toBeNull();
   });
 });

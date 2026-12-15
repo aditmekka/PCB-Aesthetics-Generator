@@ -5,6 +5,7 @@ import {
   horizontalScale,
   mmToPx,
   pxPerMmFromDpi,
+  uniformBoxWidth,
 } from '../model/layout';
 import { getCapHeightRatio, measureTextRendering } from './textMetrics';
 
@@ -16,10 +17,14 @@ export interface LabelRender {
   centerY: number;
   /** Rotation in radians. */
   rotation: number;
-  /** Box width in px (hugs the actual glyph ink + padding). */
+  /** Box width in px (hugs the actual glyph ink + padding; may be uniform). */
   boxW: number;
   /** Box height in px (hugs the actual glyph ink + padding). */
   boxH: number;
+  /** Actual glyph ink width in px, including any stroke boost. */
+  inkW: number;
+  /** Actual glyph ink height in px, including any stroke boost. */
+  inkH: number;
   /** Corner radius in px. */
   cornerR: number;
   /** Full CSS font string. */
@@ -262,6 +267,8 @@ export function computeLabels(
       rotation,
       boxW: inkW + 2 * padX,
       boxH: inkH + 2 * padY,
+      inkW,
+      inkH,
       cornerR,
       font,
       hscale,
@@ -276,6 +283,12 @@ export function computeLabels(
       showBox: label.showBox !== false,
     });
     i++;
+  }
+  if (config.box.uniformWidth) {
+    const width = uniformBoxWidth(labels.map((label) => label.boxW));
+    if (width !== null) {
+      for (const label of labels) label.boxW = width;
+    }
   }
   return labels;
 }
@@ -365,15 +378,13 @@ function computeLayout(config: Config, labels: LabelRender[], pxPerMm: number): 
   let plateInkClearancePx: number | null = null;
   let clipClearancePx: number | null = null;
   if (plate.showPlate && labels.length > 0) {
-    const padX = mmToPx(config.box.padX, pxPerMm);
-    const padY = mmToPx(config.box.padY, pxPerMm);
     const forceNoBox = plate.disableBoxes;
     let inkClearance = Infinity;
     let clipClearance = Infinity;
     for (const l of labels) {
       const hasBox = l.showBox && !forceNoBox;
-      const drawnW = hasBox ? l.boxW : Math.max(0, l.boxW - 2 * padX);
-      const drawnH = hasBox ? l.boxH : Math.max(0, l.boxH - 2 * padY);
+      const drawnW = hasBox ? l.boxW : l.inkW;
+      const drawnH = hasBox ? l.boxH : l.inkH;
       const drawn = rotatedBounds(
         l.centerX * pxPerMm,
         l.centerY * pxPerMm,
@@ -389,8 +400,8 @@ function computeLayout(config: Config, labels: LabelRender[], pxPerMm: number): 
         plateBounds.maxY - drawn.maxY
       );
 
-      const inkW = Math.max(0, l.boxW - 2 * padX);
-      const inkH = Math.max(0, l.boxH - 2 * padY);
+      const inkW = l.inkW;
+      const inkH = l.inkH;
       const ink = rotatedBounds(
         l.centerX * pxPerMm,
         l.centerY * pxPerMm,
@@ -647,30 +658,20 @@ export function measureSpecGeometry(config: Config, dpi: number): SpecGeometry {
   const ctx = canvas.getContext('2d');
   const labels: LabelRender[] = ctx ? computeLabels(ctx, config, pxPerMm) : [];
   const layout = computeLayout(config, labels, pxPerMm);
-  const padX = mmToPx(config.box.padX, pxPerMm);
-  const padY = mmToPx(config.box.padY, pxPerMm);
   const hasPlate = config.plate.showPlate;
   const forceNoBox = config.plate.disableBoxes;
   const drawsBox = (l: LabelRender): boolean => l.showBox && !forceNoBox;
 
-  const inkBounds = labels.map((l) => {
-    const inkW = Math.max(0, l.boxW - 2 * padX);
-    const inkH = Math.max(0, l.boxH - 2 * padY);
-    return rotatedBounds(
-      l.centerX * pxPerMm,
-      l.centerY * pxPerMm,
-      inkW,
-      inkH,
-      l.rotation
-    );
-  });
+  const inkBounds = labels.map((l) =>
+    rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.inkW, l.inkH, l.rotation)
+  );
   const boxBounds = labels.map((l) =>
     rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.boxW, l.boxH, l.rotation)
   );
 
   const items: SpecLabelGeometry[] = labels.map((l, index) => {
-    const inkW = Math.max(0, l.boxW - 2 * padX);
-    const inkH = Math.max(0, l.boxH - 2 * padY);
+    const inkW = l.inkW;
+    const inkH = l.inkH;
     const ownBox = drawsBox(l);
     const solid = !hasPlate && !ownBox;
     // The plate clearance is measured from the glyph ink, so it already

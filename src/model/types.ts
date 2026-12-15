@@ -34,6 +34,8 @@ export interface BoxStyle {
   padY: number;
   /** Corner radius in mm. */
   cornerRadius: number;
+  /** Give every per-label box the width of the widest enabled label. */
+  uniformWidth: boolean;
 }
 
 export interface LabelConfig {

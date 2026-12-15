@@ -53,6 +53,12 @@ export function horizontalScale(widthMm: number, heightMm: number): number {
   return widthMm / heightMm;
 }
 
+/** Width shared by every box when uniform sizing is enabled, or null with no labels. */
+export function uniformBoxWidth(boxWidths: number[]): number | null {
+  if (boxWidths.length === 0) return null;
+  return Math.max(...boxWidths);
+}
+
 /** Compute a label's box dimensions (px) from text dimensions + padding. */
 export function computeLabelDims(
   textWidthPx: number,

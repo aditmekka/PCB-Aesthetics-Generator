@@ -1,5 +1,5 @@
 import type { Config } from '../model/types';
-import { NumberField, Section } from './Fields';
+import { CheckboxField, NumberField, Section } from './Fields';
 
 interface Props {
   config: Config;
@@ -38,6 +38,11 @@ export function BoxControls({ config, setConfig }: Props) {
         min={0}
         value={b.cornerRadius}
         onChange={(v) => set({ cornerRadius: v })}
+      />
+      <CheckboxField
+        label="Same box length for all labels"
+        value={b.uniformWidth}
+        onChange={(v) => set({ uniformWidth: v })}
       />
     </Section>
   );
