@@ -12,25 +12,27 @@ export function BoxControls({ config, setConfig }: Props) {
     setConfig((c) => ({ ...c, box: { ...c.box, ...patch } }));
 
   return (
-    <Section title="Box">
+    <Section title="Shape">
+      <div className="field-grid">
+        <NumberField
+          label="Pad X"
+          suffix="mm"
+          step={0.1}
+          min={0}
+          value={b.padX}
+          onChange={(v) => set({ padX: v })}
+        />
+        <NumberField
+          label="Pad Y"
+          suffix="mm"
+          step={0.1}
+          min={0}
+          value={b.padY}
+          onChange={(v) => set({ padY: v })}
+        />
+      </div>
       <NumberField
-        label="Padding X"
-        suffix="mm"
-        step={0.1}
-        min={0}
-        value={b.padX}
-        onChange={(v) => set({ padX: v })}
-      />
-      <NumberField
-        label="Padding Y"
-        suffix="mm"
-        step={0.1}
-        min={0}
-        value={b.padY}
-        onChange={(v) => set({ padY: v })}
-      />
-      <NumberField
-        label="Corner radius"
+        label="Box corner radius"
         suffix="mm"
         step={0.1}
         min={0}

@@ -6,11 +6,8 @@ import { evaluateJlcpcbDesign } from './render/specMeasure';
 import { getStoredFonts, loadFontFromBase64, loadFontFromFile, saveFonts } from './fonts';
 import type { FontEntry } from './fonts';
 import { LabelList } from './components/LabelList';
-import { TextControls } from './components/TextControls';
-import { BoxControls } from './components/BoxControls';
-import { PlateControls } from './components/PlateControls';
 import { LayoutControls } from './components/LayoutControls';
-import { PreviewControls } from './components/PreviewControls';
+import { StyleTab } from './components/StyleTab';
 import { ExportControls } from './components/ExportControls';
 import { FootprintControls } from './components/FootprintControls';
 import { SpecBadge, SpecPanel } from './components/SpecPanel';
@@ -131,15 +128,12 @@ export default function App() {
             className="tab-panel"
             hidden={tab !== 'style'}
           >
-            <TextControls
+            <StyleTab
               config={config}
               setConfig={setConfig}
               customFonts={customFonts}
               onUploadFont={handleUploadFont}
             />
-            <BoxControls config={config} setConfig={setConfig} />
-            <PlateControls config={config} setConfig={setConfig} />
-            <PreviewControls config={config} setConfig={setConfig} />
           </div>
 
           <div
