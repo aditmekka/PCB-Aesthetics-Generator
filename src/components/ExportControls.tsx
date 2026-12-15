@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Config } from '../model/types';
 import type { JlcReport } from '../model/jlcpcb';
 import { Disclosure } from './Disclosure';
@@ -18,7 +19,8 @@ export function ExportControls({ config, setConfig, report }: Props) {
     setConfig((c) => ({ ...c, export: { ...c.export, ...patch } }));
 
   const content = measureContent(config, e.dpi);
-  const preset = dpiPresetFor(e.dpi);
+  const [customDpi, setCustomDpi] = useState(false);
+  const preset = customDpi ? 'custom' : dpiPresetFor(e.dpi);
   const singleIndex =
     config.labels.length > 0
       ? Math.min(Math.max(e.singleIndex, 0), config.labels.length - 1)
@@ -46,7 +48,12 @@ export function ExportControls({ config, setConfig, report }: Props) {
         label="Resolution"
         value={preset === 'custom' ? 'custom' : String(preset)}
         onChange={(v) => {
-          if (v !== 'custom') set({ dpi: Number(v) });
+          if (v === 'custom') {
+            setCustomDpi(true);
+          } else {
+            setCustomDpi(false);
+            set({ dpi: Number(v) });
+          }
         }}
         options={[
           ...DPI_PRESETS.map((d) => ({ label: `${d} DPI`, value: String(d) })),
