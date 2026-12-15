@@ -1,5 +1,6 @@
 import type { Config } from '../model/types';
-import { NumberField, Section, SelectField } from './Fields';
+import { Disclosure } from './Disclosure';
+import { NumberField, Section, SegmentedField } from './Fields';
 
 interface Props {
   config: Config;
@@ -13,6 +14,15 @@ export function LayoutControls({ config, setConfig }: Props) {
 
   return (
     <Section title="Layout">
+      <SegmentedField
+        label="Arrangement"
+        value={l.arrangement}
+        onChange={(v) => set({ arrangement: v })}
+        options={[
+          { label: 'Row', value: 'row' },
+          { label: 'Column', value: 'column' },
+        ]}
+      />
       <NumberField
         label="Pitch"
         suffix="mm"
@@ -21,16 +31,7 @@ export function LayoutControls({ config, setConfig }: Props) {
         value={l.pitch}
         onChange={(v) => set({ pitch: v })}
       />
-      <SelectField
-        label="Arrangement"
-        value={l.arrangement}
-        onChange={(v) => set({ arrangement: v as Config['layout']['arrangement'] })}
-        options={[
-          { label: 'Row (horizontal)', value: 'row' },
-          { label: 'Column (vertical)', value: 'column' },
-        ]}
-      />
-      <SelectField
+      <SegmentedField
         label="Orientation"
         value={String(l.orientation)}
         onChange={(v) => set({ orientation: Number(v) })}
@@ -41,20 +42,22 @@ export function LayoutControls({ config, setConfig }: Props) {
           { label: '270°', value: '270' },
         ]}
       />
-      <NumberField
-        label="Origin X"
-        suffix="mm"
-        step={0.1}
-        value={l.originX}
-        onChange={(v) => set({ originX: v })}
-      />
-      <NumberField
-        label="Origin Y"
-        suffix="mm"
-        step={0.1}
-        value={l.originY}
-        onChange={(v) => set({ originY: v })}
-      />
+      <Disclosure summary="Advanced">
+        <NumberField
+          label="Origin X"
+          suffix="mm"
+          step={0.1}
+          value={l.originX}
+          onChange={(v) => set({ originX: v })}
+        />
+        <NumberField
+          label="Origin Y"
+          suffix="mm"
+          step={0.1}
+          value={l.originY}
+          onChange={(v) => set({ originY: v })}
+        />
+      </Disclosure>
     </Section>
   );
 }

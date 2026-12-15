@@ -43,50 +43,75 @@ export function LabelList({ config, setConfig }: Props) {
 
   return (
     <div className="label-list">
-      {labels.map((l, idx) => (
-        <div key={l.id} className="label-row">
-          <input
-            type="checkbox"
-            checked={l.enabled}
-            onChange={(e) => updateLabel(l.id, { enabled: e.target.checked })}
-            title="Enable"
-          />
-          <input
-            type="checkbox"
-            checked={l.showBox}
-            onChange={(e) => updateLabel(l.id, { showBox: e.target.checked })}
-            title="Individual box"
-          />
-          <input
-            className="label-text"
-            type="text"
-            value={l.text}
-            placeholder="Label"
-            onChange={(e) => updateLabel(l.id, { text: e.target.value })}
-          />
-          <button
-            className="icon-btn"
-            onClick={() => moveLabel(idx, -1)}
-            disabled={idx === 0}
-            title="Move up"
-          >
-            ↑
-          </button>
-          <button
-            className="icon-btn"
-            onClick={() => moveLabel(idx, 1)}
-            disabled={idx === labels.length - 1}
-            title="Move down"
-          >
-            ↓
-          </button>
-          <button className="icon-btn danger" onClick={() => removeLabel(l.id)} title="Remove">
-            ×
-          </button>
-        </div>
-      ))}
-      <button className="btn add-btn" onClick={addLabel}>
-        + Add label
+      {labels.length === 0 ? (
+        <p className="hint label-empty">No labels yet. Add one to start.</p>
+      ) : (
+        <>
+          <div className="label-head" aria-hidden="true">
+            <span className="head-on">On</span>
+            <span className="head-box">Box</span>
+            <span className="head-text">Text</span>
+            <span className="head-actions">Order</span>
+          </div>
+          {labels.map((l, idx) => (
+            <div key={l.id} className="label-row">
+              <input
+                type="checkbox"
+                checked={l.enabled}
+                onChange={(e) => updateLabel(l.id, { enabled: e.target.checked })}
+                aria-label={`Show label ${l.text || idx + 1}`}
+                title="Show label"
+              />
+              <input
+                type="checkbox"
+                checked={l.showBox}
+                onChange={(e) => updateLabel(l.id, { showBox: e.target.checked })}
+                aria-label={`Individual box for ${l.text || `label ${idx + 1}`}`}
+                title="Individual box"
+              />
+              <input
+                className="label-text"
+                type="text"
+                value={l.text}
+                placeholder="Label"
+                aria-label={`Label ${idx + 1} text`}
+                onChange={(e) => updateLabel(l.id, { text: e.target.value })}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => moveLabel(idx, -1)}
+                disabled={idx === 0}
+                aria-label={`Move ${l.text || `label ${idx + 1}`} up`}
+                title="Move up"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => moveLabel(idx, 1)}
+                disabled={idx === labels.length - 1}
+                aria-label={`Move ${l.text || `label ${idx + 1}`} down`}
+                title="Move down"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                className="icon-btn danger"
+                onClick={() => removeLabel(l.id)}
+                aria-label={`Remove ${l.text || `label ${idx + 1}`}`}
+                title="Remove"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+      <button type="button" className="btn add-label" onClick={addLabel}>
+        Add label
       </button>
     </div>
   );
