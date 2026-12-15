@@ -53,6 +53,21 @@ export function horizontalScale(widthMm: number, heightMm: number): number {
   return widthMm / heightMm;
 }
 
+/** Uniform scale (0..1) that makes ink fit inside the available area without upscaling. */
+export function fitScaleForBox(
+  availW: number,
+  availH: number,
+  inkW: number,
+  inkH: number
+): number {
+  if (inkW <= 0 && inkH <= 0) return 1;
+  if (availW <= 0 || availH <= 0) return 0;
+  const byWidth = inkW > 0 ? availW / inkW : Infinity;
+  const byHeight = inkH > 0 ? availH / inkH : Infinity;
+  const scale = Math.min(1, byWidth, byHeight);
+  return Number.isFinite(scale) && scale > 0 ? scale : 0;
+}
+
 /** Width shared by every box when uniform sizing is enabled, or null with no labels. */
 export function uniformBoxWidth(boxWidths: number[]): number | null {
   if (boxWidths.length === 0) return null;

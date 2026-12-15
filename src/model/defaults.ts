@@ -11,7 +11,17 @@ export const DEFAULT_CONFIG: Config = {
     hAlign: 'center',
     vAlign: 'middle',
   },
-  box: { padX: 0.6, padY: 0.4, cornerRadius: 0.3, uniformWidth: false },
+  box: {
+    padX: 0.6,
+    padY: 0.4,
+    cornerRadius: 0.3,
+    uniformWidth: false,
+    exactSize: false,
+    exactWidthMm: 1.6,
+    exactHeightMm: 1.6,
+    mode: 'knockout',
+    outlineWidthMm: 0.2,
+  },
   layout: { pitch: 2.54, orientation: 90, arrangement: 'row', originX: 0, originY: 0 },
   plate: {
     showPlate: false,

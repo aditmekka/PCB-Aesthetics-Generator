@@ -27,6 +27,9 @@ export interface TextStyle {
   vAlign: VAlign;
 }
 
+/** Knockout fills the box and cuts text out; outline strokes the box and draws text as ink. */
+export type BoxMode = 'knockout' | 'outline';
+
 export interface BoxStyle {
   /** Horizontal padding in mm between text and box edge. */
   padX: number;
@@ -36,6 +39,16 @@ export interface BoxStyle {
   cornerRadius: number;
   /** Give every per-label box the width of the widest enabled label. */
   uniformWidth: boolean;
+  /** Give every per-label box an exact physical size. */
+  exactSize: boolean;
+  /** Exact box width in mm when exactSize is on. */
+  exactWidthMm: number;
+  /** Exact box height in mm when exactSize is on. */
+  exactHeightMm: number;
+  /** How boxes and plate are rendered. */
+  mode: BoxMode;
+  /** Outline stroke width in mm when mode is outline. */
+  outlineWidthMm: number;
 }
 
 export interface LabelConfig {

@@ -73,7 +73,10 @@ export function PreviewControls({ config, setConfig }: Props) {
         onColor={(v) => set({ textColor: v })}
         onAlpha={(v) => set({ textAlpha: v })}
       />
-      <p className="hint">Colors apply to the preview and to Colorized PNG export.</p>
+      <p className="hint">
+        Colors apply to the preview and to Colorized PNG export. In Outline box mode, text uses
+        the Box color.
+      </p>
     </Section>
   );
 }

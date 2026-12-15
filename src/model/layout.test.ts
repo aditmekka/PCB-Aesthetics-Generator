@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeLabelDims,
+  fitScaleForBox,
   fontSizeFromHeight,
   mmToPx,
   pxPerMmFromDpi,
@@ -53,5 +54,28 @@ describe('uniformBoxWidth', () => {
 
   it('returns null when there are no labels', () => {
     expect(uniformBoxWidth([])).toBeNull();
+  });
+});
+
+describe('fitScaleForBox', () => {
+  it('returns 1 when the ink already fits', () => {
+    expect(fitScaleForBox(100, 50, 80, 40)).toBe(1);
+  });
+
+  it('scales down by the width limit', () => {
+    expect(fitScaleForBox(50, 100, 100, 20)).toBeCloseTo(0.5, 5);
+  });
+
+  it('scales down by the height limit', () => {
+    expect(fitScaleForBox(100, 25, 20, 50)).toBeCloseTo(0.5, 5);
+  });
+
+  it('returns 0 when there is no available area', () => {
+    expect(fitScaleForBox(0, 25, 20, 50)).toBe(0);
+    expect(fitScaleForBox(100, -1, 20, 50)).toBe(0);
+  });
+
+  it('returns 1 for empty ink', () => {
+    expect(fitScaleForBox(0, 0, 0, 0)).toBe(1);
   });
 });

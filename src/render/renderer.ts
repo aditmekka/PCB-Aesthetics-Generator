@@ -1,6 +1,7 @@
 import type { Config, LabelConfig, TextStyle } from '../model/types';
 import type { SpecGeometry, SpecLabelGeometry } from '../model/jlcpcb';
 import {
+  fitScaleForBox,
   fontSizeFromHeight,
   horizontalScale,
   mmToPx,
@@ -48,6 +49,8 @@ export interface LabelRender {
   letterGapMm: number | null;
   /** Whether to draw an individual box behind this label's text. */
   showBox: boolean;
+  /** False when exact-size padding leaves no room for text. */
+  drawText: boolean;
 }
 
 export interface Scene {
@@ -156,6 +159,33 @@ function roundedRectPathCorners(
   ctx.closePath();
 }
 
+/** Stroke a rounded rectangle inside its bounds so the outer edge size is exact. */
+function strokeRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  lineWidth: number,
+  color: string,
+  corners?: CornerFlags
+): void {
+  const lw = Math.max(0, Math.min(lineWidth, w, h));
+  if (lw <= 0.05) return;
+  const inset = lw / 2;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineJoin = 'round';
+  const insetR = Math.max(0, r - inset);
+  if (corners) {
+    roundedRectPathCorners(ctx, x + inset, y + inset, w - lw, h - lw, insetR, corners);
+  } else {
+    roundedRectPath(ctx, x + inset, y + inset, w - lw, h - lw, insetR);
+  }
+  ctx.stroke();
+}
+
 function rotatedBounds(
   cx: number,
   cy: number,
@@ -188,6 +218,103 @@ function rotatedBounds(
   return { minX, minY, maxX, maxY };
 }
 
+interface LabelMetrics {
+  style: TextStyle;
+  font: string;
+  hscale: number;
+  letterSpacingPx: number;
+  strokePx: number;
+  strokeMm: number | null;
+  letterGapMm: number | null;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  inkCX: number;
+  inkCY: number;
+  inkW: number;
+  inkH: number;
+  drawText: boolean;
+}
+
+function measureLabelMetrics(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  t: TextStyle,
+  pxPerMm: number
+): LabelMetrics {
+  // Measure the real font rather than assuming a 0.72 cap-height ratio, so
+  // "height" is the actual glyph height in mm on the board.
+  const fontSize = fontSizeFromHeight(t.height, pxPerMm, getCapHeightRatio(t.font, t.weight));
+  const hscale = horizontalScale(t.width, t.height);
+  const letterSpacingPx = mmToPx(t.letterSpacing, pxPerMm);
+  const font = `${t.weight} ${fontSize}px ${t.font}`;
+  const ink = measureTextInk(ctx, text, font, letterSpacingPx);
+
+  // The stroke target can require an extra outline around the glyph. Measure
+  // the font's real stem width and boost it only if it is thinner than asked.
+  const measured = measureTextRendering({
+    text,
+    family: t.font,
+    weight: t.weight,
+    fontPx: fontSize,
+    pxPerMm,
+    hscale,
+    letterSpacingPx,
+    targetStrokeMm: t.thickness,
+  });
+  const strokePx = mmToPx(measured.boostMm, pxPerMm);
+
+  // Ink extents (px, after horizontal scale), relative to the text origin.
+  // The stroke expands the outline symmetrically by strokePx/2 vertically and
+  // strokePx*hscale/2 horizontally (the canvas text is scaled on X).
+  const xPad = (strokePx * hscale) / 2;
+  const yPad = strokePx / 2;
+  const x0 = ink.xMin * hscale - xPad;
+  const x1 = ink.xMax * hscale + xPad;
+  const y0 = -ink.ascent - yPad;
+  const y1 = ink.descent + yPad;
+  return {
+    style: t,
+    font,
+    hscale,
+    letterSpacingPx,
+    strokePx,
+    strokeMm: measured.strokeMm,
+    letterGapMm: measured.letterGapMm,
+    x0,
+    x1,
+    y0,
+    y1,
+    inkCX: (x0 + x1) / 2,
+    inkCY: (y0 + y1) / 2,
+    inkW: x1 - x0,
+    inkH: y1 - y0,
+    drawText: true,
+  };
+}
+
+function emptyLabelMetrics(t: TextStyle): LabelMetrics {
+  return {
+    style: t,
+    font: `1px ${t.font}`,
+    hscale: 1,
+    letterSpacingPx: 0,
+    strokePx: 0,
+    strokeMm: null,
+    letterGapMm: null,
+    x0: 0,
+    x1: 0,
+    y0: 0,
+    y1: 0,
+    inkCX: 0,
+    inkCY: 0,
+    inkW: 0,
+    inkH: 0,
+    drawText: false,
+  };
+}
+
 export function computeLabels(
   ctx: CanvasRenderingContext2D,
   config: Config,
@@ -199,50 +326,48 @@ export function computeLabels(
   const padY = mmToPx(box.padY, pxPerMm);
   const cornerR = mmToPx(box.cornerRadius, pxPerMm);
   const rotation = (layout.orientation * Math.PI) / 180;
+  const exactBoxW = Math.max(1, mmToPx(box.exactWidthMm, pxPerMm));
+  const exactBoxH = Math.max(1, mmToPx(box.exactHeightMm, pxPerMm));
+  const outlineMode = box.mode === 'outline';
+  const fitPadX = mmToPx(
+    outlineMode ? Math.max(box.padX, box.outlineWidthMm) : box.padX,
+    pxPerMm
+  );
+  const fitPadY = mmToPx(
+    outlineMode ? Math.max(box.padY, box.outlineWidthMm) : box.padY,
+    pxPerMm
+  );
+  const availW = Math.max(0, exactBoxW - 2 * fitPadX);
+  const availH = Math.max(0, exactBoxH - 2 * fitPadY);
 
   let i = 0;
   for (const label of config.labels) {
     if (!label.enabled) continue;
-    const t = resolveTextStyle(label, config);
-    // Measure the real font rather than assuming a 0.72 cap-height ratio, so
-    // "height" is the actual glyph height in mm on the board.
-    const fontSize = fontSizeFromHeight(
-      t.height,
-      pxPerMm,
-      getCapHeightRatio(t.font, t.weight)
-    );
-    const hscale = horizontalScale(t.width, t.height);
-    const letterSpacingPx = mmToPx(t.letterSpacing, pxPerMm);
-    const font = `${t.weight} ${fontSize}px ${t.font}`;
-    const ink = measureTextInk(ctx, label.text, font, letterSpacingPx);
+    const baseStyle = resolveTextStyle(label, config);
+    let metrics = measureLabelMetrics(ctx, label.text, baseStyle, pxPerMm);
 
-    // The stroke target can require an extra outline around the glyph. Measure
-    // the font's real stem width and boost it only if it is thinner than asked.
-    const measured = measureTextRendering({
-      text: label.text,
-      family: t.font,
-      weight: t.weight,
-      fontPx: fontSize,
-      pxPerMm,
-      hscale,
-      letterSpacingPx,
-      targetStrokeMm: t.thickness,
-    });
-    const strokePx = mmToPx(measured.boostMm, pxPerMm);
+    if (box.exactSize && metrics.drawText) {
+      let scale = 1;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const factor = fitScaleForBox(availW, availH, metrics.inkW, metrics.inkH);
+        if (factor >= 0.999) break;
+        if (factor <= 0) {
+          metrics = emptyLabelMetrics(baseStyle);
+          break;
+        }
+        scale *= factor;
+        const scaled: TextStyle = {
+          ...baseStyle,
+          height: baseStyle.height * scale,
+          width: baseStyle.width * scale,
+          thickness: baseStyle.thickness * scale,
+          letterSpacing: baseStyle.letterSpacing * scale,
+        };
+        metrics = measureLabelMetrics(ctx, label.text, scaled, pxPerMm);
+      }
+    }
 
-    // Ink extents (px, after horizontal scale), relative to the text origin.
-    // The stroke expands the outline symmetrically by strokePx/2 vertically and
-    // strokePx*hscale/2 horizontally (the canvas text is scaled on X).
-    const xPad = (strokePx * hscale) / 2;
-    const yPad = strokePx / 2;
-    const x0 = ink.xMin * hscale - xPad;
-    const x1 = ink.xMax * hscale + xPad;
-    const y0 = -ink.ascent - yPad;
-    const y1 = ink.descent + yPad;
-    const inkCX = (x0 + x1) / 2;
-    const inkCY = (y0 + y1) / 2;
-    const inkW = x1 - x0;
-    const inkH = y1 - y0;
+    const { x0, x1, y0, y1, inkCX, inkCY, inkW, inkH, style } = metrics;
 
     // Anchor at the pitch position; the box is centred on the ink. Alignment
     // offsets the whole box+text unit so the ink's aligned edge sits on the
@@ -251,13 +376,13 @@ export function computeLabels(
     const anchorY = layout.originY + (layout.arrangement === 'column' ? i * layout.pitch : 0);
 
     let boxCX: number;
-    if (t.hAlign === 'left') boxCX = -x0 + inkCX;
-    else if (t.hAlign === 'right') boxCX = -x1 + inkCX;
+    if (style.hAlign === 'left') boxCX = -x0 + inkCX;
+    else if (style.hAlign === 'right') boxCX = -x1 + inkCX;
     else boxCX = 0;
 
     let boxCY: number;
-    if (t.vAlign === 'top') boxCY = -y0 + inkCY;
-    else if (t.vAlign === 'bottom') boxCY = -y1 + inkCY;
+    if (style.vAlign === 'top') boxCY = -y0 + inkCY;
+    else if (style.vAlign === 'bottom') boxCY = -y1 + inkCY;
     else boxCY = 0;
 
     labels.push({
@@ -265,26 +390,27 @@ export function computeLabels(
       centerX: anchorX + boxCX / pxPerMm,
       centerY: anchorY + boxCY / pxPerMm,
       rotation,
-      boxW: inkW + 2 * padX,
-      boxH: inkH + 2 * padY,
+      boxW: box.exactSize ? exactBoxW : inkW + 2 * padX,
+      boxH: box.exactSize ? exactBoxH : inkH + 2 * padY,
       inkW,
       inkH,
       cornerR,
-      font,
-      hscale,
+      font: metrics.font,
+      hscale: metrics.hscale,
       textOffsetX: -inkCX,
       textOffsetY: -inkCY,
-      heightMm: t.height,
-      targetStrokeMm: t.thickness,
-      letterSpacingPx,
-      strokePx,
-      strokeMm: measured.strokeMm,
-      letterGapMm: measured.letterGapMm,
+      heightMm: style.height,
+      targetStrokeMm: style.thickness,
+      letterSpacingPx: metrics.letterSpacingPx,
+      strokePx: metrics.strokePx,
+      strokeMm: metrics.strokeMm,
+      letterGapMm: metrics.letterGapMm,
       showBox: label.showBox !== false,
+      drawText: metrics.drawText,
     });
     i++;
   }
-  if (config.box.uniformWidth) {
+  if (!box.exactSize && box.uniformWidth) {
     const width = uniformBoxWidth(labels.map((label) => label.boxW));
     if (width !== null) {
       for (const label of labels) label.boxW = width;
@@ -466,6 +592,7 @@ function drawLabelText(
   label: LabelRender,
   fillStyle: string
 ): void {
+  if (!label.drawText) return;
   const { textOffsetX, textOffsetY, hscale, font, text, strokePx, letterSpacingPx } = label;
   ctx.translate(textOffsetX, textOffsetY);
   ctx.scale(hscale, 1);
@@ -515,6 +642,8 @@ export function createScene(
   const textFill = mode === 'colorized'
     ? rgba(config.preview.textColor, config.preview.textAlpha)
     : '#000000';
+  const outlineMode = config.box.mode === 'outline';
+  const outlinePx = mmToPx(config.box.outlineWidthMm, pxPerMm);
 
   // Draw the plate + boxes + text on a layer so the text can be knocked out of
   // the plate/boxes (knockout mode) or drawn on top (colorized mode).
@@ -529,8 +658,12 @@ export function createScene(
     const py = offsetY + plate.minY;
     const pw = plate.maxX - plate.minX;
     const ph = plate.maxY - plate.minY;
-    roundedRectPathCorners(lctx, px, py, pw, ph, plateCornerR, plateCorners);
-    lctx.fill();
+    if (outlineMode) {
+      strokeRoundedRect(lctx, px, py, pw, ph, plateCornerR, outlinePx, boxFill, plateCorners);
+    } else {
+      roundedRectPathCorners(lctx, px, py, pw, ph, plateCornerR, plateCorners);
+      lctx.fill();
+    }
   }
 
   for (const l of labels) {
@@ -538,18 +671,42 @@ export function createScene(
     lctx.save();
     lctx.translate(offsetX + l.centerX * pxPerMm, offsetY + l.centerY * pxPerMm);
     lctx.rotate(l.rotation);
-    roundedRectPath(lctx, -l.boxW / 2, -l.boxH / 2, l.boxW, l.boxH, l.cornerR);
-    lctx.fill();
+    if (outlineMode) {
+      strokeRoundedRect(
+        lctx,
+        -l.boxW / 2,
+        -l.boxH / 2,
+        l.boxW,
+        l.boxH,
+        l.cornerR,
+        outlinePx,
+        boxFill
+      );
+    } else {
+      roundedRectPath(lctx, -l.boxW / 2, -l.boxH / 2, l.boxW, l.boxH, l.cornerR);
+      lctx.fill();
+    }
     lctx.restore();
   }
 
   if (mode === 'colorized') {
-    // Text drawn on top in the configured text color.
+    // Text drawn on top in the configured text color. In outline mode text is
+    // ink like the box outline, so it uses the box color.
+    const fill = outlineMode ? boxFill : textFill;
     for (const l of labels) {
       lctx.save();
       lctx.translate(offsetX + l.centerX * pxPerMm, offsetY + l.centerY * pxPerMm);
       lctx.rotate(l.rotation);
-      drawLabelText(lctx, l, textFill);
+      drawLabelText(lctx, l, fill);
+      lctx.restore();
+    }
+  } else if (outlineMode) {
+    // Outline mode: text is solid ink, not knocked out.
+    for (const l of labels) {
+      lctx.save();
+      lctx.translate(offsetX + l.centerX * pxPerMm, offsetY + l.centerY * pxPerMm);
+      lctx.rotate(l.rotation);
+      drawLabelText(lctx, l, '#000000');
       lctx.restore();
     }
   } else {
@@ -661,6 +818,12 @@ export function measureSpecGeometry(config: Config, dpi: number): SpecGeometry {
   const hasPlate = config.plate.showPlate;
   const forceNoBox = config.plate.disableBoxes;
   const drawsBox = (l: LabelRender): boolean => l.showBox && !forceNoBox;
+  const outlineMode = config.box.mode === 'outline';
+  const outlineMm = outlineMode ? Math.max(0, config.box.outlineWidthMm) : 0;
+  const plateClearanceMm =
+    hasPlate && outlineMode && layout.plateInkClearanceMm !== null
+      ? Math.max(0, layout.plateInkClearanceMm - outlineMm)
+      : layout.plateInkClearanceMm;
 
   const inkBounds = labels.map((l) =>
     rotatedBounds(l.centerX * pxPerMm, l.centerY * pxPerMm, l.inkW, l.inkH, l.rotation)
@@ -673,13 +836,15 @@ export function measureSpecGeometry(config: Config, dpi: number): SpecGeometry {
     const inkW = l.inkW;
     const inkH = l.inkH;
     const ownBox = drawsBox(l);
-    const solid = !hasPlate && !ownBox;
+    const solid = outlineMode || (!hasPlate && !ownBox);
+    // Distance from glyph ink to the nearest box edge, then to the ink of an outline stroke.
+    const boxEdgeMm = Math.min((l.boxW - l.inkW) / 2, (l.boxH - l.inkH) / 2) / pxPerMm;
     // The plate clearance is measured from the glyph ink, so it already
-    // includes the box padding — do not add the padding again.
+    // includes the box padding. Do not add the padding again.
     const wallMm = hasPlate
-      ? layout.plateInkClearanceMm
+      ? plateClearanceMm
       : ownBox
-        ? Math.min(config.box.padX, config.box.padY)
+        ? Math.max(0, boxEdgeMm - outlineMm)
         : null;
 
     let gapToNextMm: number | null = null;
@@ -715,7 +880,7 @@ export function measureSpecGeometry(config: Config, dpi: number): SpecGeometry {
 
   return {
     labels: items,
-    plateClearanceMm: layout.plateInkClearanceMm,
+    plateClearanceMm,
     plateClipped: layout.plateClipped,
     plateShown: hasPlate,
   };
