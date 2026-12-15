@@ -8,8 +8,7 @@ import type { FontEntry } from './fonts';
 import { LabelList } from './components/LabelList';
 import { LayoutControls } from './components/LayoutControls';
 import { StyleTab } from './components/StyleTab';
-import { ExportControls } from './components/ExportControls';
-import { FootprintControls } from './components/FootprintControls';
+import { ExportTab } from './components/ExportTab';
 import { SpecBadge, SpecPanel } from './components/SpecPanel';
 
 const PREVIEW_DPI = 600;
@@ -143,8 +142,7 @@ export default function App() {
             className="tab-panel"
             hidden={tab !== 'export'}
           >
-            <ExportControls config={config} setConfig={setConfig} report={report} />
-            <FootprintControls config={config} report={report} />
+            <ExportTab config={config} setConfig={setConfig} report={report} />
           </div>
         </aside>
         <main className="preview">

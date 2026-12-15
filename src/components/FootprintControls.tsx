@@ -5,6 +5,7 @@ import type { FootprintLayer, FootprintResult } from '../model/footprint';
 import { FootprintError } from '../model/footprint';
 import { buildFootprint, downloadFootprint } from '../render/footprint';
 import { copyTextToClipboard } from '../render/clipboard';
+import { Disclosure } from './Disclosure';
 import { CheckboxField, NumberField, Section, SelectField } from './Fields';
 
 interface Props {
@@ -45,7 +46,7 @@ export function FootprintControls({ config, report }: Props) {
       downloadFootprint(result);
       setStatus({
         tone: 'ok',
-        text: `Downloaded ${result.name}.kicad_mod on ${layer} — ${stats(result)}.`,
+        text: `Downloaded ${result.name}.kicad_mod on ${layer}: ${stats(result)}.`,
       });
     } catch (error) {
       setStatus({ tone: 'error', text: errorMessage(error) });
@@ -76,26 +77,30 @@ export function FootprintControls({ config, report }: Props) {
 
   return (
     <Section title="KiCad footprint">
-      <p className="hint">
-        Generates a <code>.kicad_mod</code> directly — no Image Converter step. This is a browser
-        port of the local <code>img2mod</code> approach: each ink pixel becomes a filled polygon on
-        the selected layer, with adjacent runs merged to keep the file small.
-      </p>
       {layer !== 'F.Mask' && report.status === 'fail' && (
         <p className="hint error">
-          {report.errorCount} hard JLCPCB limit{report.errorCount === 1 ? '' : 's'} exceeded. The
-          footprint uses the same artwork — fix {report.errorCount === 1 ? 'it' : 'them'} before
+          {report.errorCount} JLCPCB limit{report.errorCount === 1 ? '' : 's'} exceeded. The
+          footprint uses the same artwork, so fix {report.errorCount === 1 ? 'it' : 'them'} before
           ordering.
         </p>
       )}
       {layer === 'F.Mask' && (
         <p className="hint">
-          F.Mask writes the artwork as solder-mask openings: filled areas are opened and the
-          knocked-out text stays covered by mask. Turn the boxes/plate off to make the solid text
-          the opening. The JLCPCB character checks above are for silkscreen, not mask; check your
-          fab's mask rules separately.
+          F.Mask opens the filled areas in the solder mask and leaves the knocked-out text
+          covered. Turn boxes and plate off to make solid text the opening. JLCPCB character
+          checks above are for silkscreen only.
         </p>
       )}
+      <SelectField
+        label="Layer"
+        value={layer}
+        onChange={(value) => setLayer(value as FootprintLayer)}
+        options={[
+          { label: 'F.SilkS (front)', value: 'F.SilkS' },
+          { label: 'B.SilkS (back)', value: 'B.SilkS' },
+          { label: 'F.Mask (solder mask)', value: 'F.Mask' },
+        ]}
+      />
       <NumberField
         label="Pixel size"
         suffix="mm"
@@ -105,45 +110,41 @@ export function FootprintControls({ config, report }: Props) {
         value={pixelSize}
         onChange={setPixelSize}
       />
-      <SelectField
-        label="Layer"
-        value={layer}
-        onChange={(value) => setLayer(value as FootprintLayer)}
-        options={[
-          { label: 'F.SilkS (front)', value: 'F.SilkS' },
-          { label: 'B.SilkS (back)', value: 'B.SilkS' },
-          { label: 'F.Mask (solder)', value: 'F.Mask' },
-        ]}
-      />
       <CheckboxField
         label="Center at footprint origin"
         value={center}
         onChange={setCenter}
       />
-      <div className="footprint-actions">
-        <button className="btn" onClick={handleDownload} title="Download .kicad_mod">
-          ⬇ Download
+      <div className="export-actions">
+        <button type="button" className="btn btn-primary" onClick={handleDownload}>
+          Download .kicad_mod
         </button>
-        <button className="btn" onClick={handleCopy} title="Copy .kicad_mod text">
-          Copy
+        <button type="button" className="btn" onClick={handleCopy}>
+          Copy text
         </button>
       </div>
       {status && (
         <p className={`hint ${status.tone === 'error' ? 'error' : 'ok'}`}>{status.text}</p>
       )}
       <p className="hint">
-        {pixelSize.toFixed(3)} mm/px ≈ {dpi} DPI. Smaller pixels give smoother edges but more
-        polygons; larger pixels give a lighter file. The footprint is tightly cropped (the PNG
-        margin is ignored). KiCad 6+ format, polygons on {layer}.
+        {pixelSize.toFixed(3)} mm per pixel, about {dpi} DPI. Tightly cropped, KiCad 6+ format,
+        polygons on {layer}.
       </p>
+      <Disclosure summary="About footprint export">
+        <p className="hint">
+          Writes a .kicad_mod directly, with no Image Converter step. Each ink pixel becomes a
+          filled polygon on the selected layer and adjacent runs are merged to keep the file
+          small. Smaller pixels give smoother edges and more polygons. The PNG margin is ignored.
+        </p>
+      </Disclosure>
     </Section>
   );
 }
 
 function stats(result: FootprintResult): string {
-  return `${result.polygonCount.toLocaleString()} polygons · ${result.widthMm.toFixed(
+  return `${result.polygonCount.toLocaleString()} polygons, ${result.widthMm.toFixed(
     2
-  )} × ${result.heightMm.toFixed(2)} mm · ${formatBytes(result.bytes)}`;
+  )} × ${result.heightMm.toFixed(2)} mm, ${formatBytes(result.bytes)}`;
 }
 
 function formatBytes(bytes: number): string {
